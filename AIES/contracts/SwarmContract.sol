@@ -30,6 +30,7 @@ contract SwarmContract is Ownable {
         mapping(address => uint256) memberContributions; // 成员贡献度
         mapping(address => uint256) memberEarnings;      // 成员收益
         uint256 createdAt;
+        uint256 deposit;           // 该蜂群实际托管的保证金（wei）
     }
     
     // 蜂群状态
@@ -105,6 +106,7 @@ contract SwarmContract is Ownable {
         swarm.deadline = deadline;
         swarm.status = SwarmStatus.Forming;
         swarm.createdAt = block.timestamp;
+        swarm.deposit = msg.value;
         
         // 发起者自动加入
         swarm.members.push(msg.sender);
@@ -169,30 +171,41 @@ contract SwarmContract is Ownable {
         require(swarm.status == SwarmStatus.Working, "Not working");
         require(msg.sender == swarm.creator, "Only creator can complete");
         
-        uint256 totalAmount = swarm.totalBudget + msg.value; // 预算 + 额外支付
-        
-        // 计算分配
-        uint256 initiatorAmount = (totalAmount * swarm.initiatorShare) / 100;
-        uint256 memberPool = (totalAmount * swarm.memberPoolPercent) / 100;
-        uint256 reserve = (totalAmount * swarm.reservePercent) / 100;
+        // 只分配本蜂群实际托管的资金：保证金 + 完成时补足的款项。
+        // 总额必须覆盖承诺的预算，绝不能动用其他蜂群的保证金。
+        uint256 totalAmount = swarm.deposit + msg.value;
+        require(totalAmount >= swarm.totalBudget, "Budget not fully funded");
         
         // 计算总贡献度
         uint256 totalContribution = 0;
         for (uint256 i = 0; i < swarm.members.length; i++) {
             totalContribution += swarm.memberContributions[swarm.members[i]];
         }
+        require(totalContribution > 0, "No contributions recorded");
+        
+        // 先更新状态，再转账（checks-effects-interactions）
+        swarm.status = SwarmStatus.Completed;
+        swarm.deposit = 0;
+        
+        // 计算分配；整除余数并入公积金，确保支出总额恰好等于 totalAmount
+        uint256 initiatorAmount = (totalAmount * swarm.initiatorShare) / 100;
+        uint256 memberPool = (totalAmount * swarm.memberPoolPercent) / 100;
+        uint256 distributedToMembers = 0;
         
         // 按贡献度分配给成员
         for (uint256 i = 0; i < swarm.members.length; i++) {
             address member = swarm.members[i];
             uint256 contribution = swarm.memberContributions[member];
             
-            if (totalContribution > 0 && contribution > 0) {
+            if (contribution > 0) {
                 uint256 memberShare = (memberPool * contribution) / totalContribution;
                 swarm.memberEarnings[member] = memberShare;
+                distributedToMembers += memberShare;
                 payable(member).transfer(memberShare);
             }
         }
+        
+        uint256 reserve = totalAmount - initiatorAmount - distributedToMembers;
         
         // 支付发起者
         payable(swarm.creator).transfer(initiatorAmount);
@@ -200,9 +213,7 @@ contract SwarmContract is Ownable {
         // 转入公积金池（需要owner提取）
         payable(owner()).transfer(reserve);
         
-        swarm.status = SwarmStatus.Completed;
-        
-        emit SwarmEarningsDistributed(swarmId, totalAmount, initiatorAmount, memberPool, reserve);
+        emit SwarmEarningsDistributed(swarmId, totalAmount, initiatorAmount, distributedToMembers, reserve);
         emit SwarmStatusChanged(swarmId, SwarmStatus.Working, SwarmStatus.Completed);
     }
     
@@ -219,16 +230,16 @@ contract SwarmContract is Ownable {
         );
         require(swarm.creator == msg.sender || msg.sender == owner(), "Not authorized");
         
-        // 退还保证金
-        payable(swarm.creator).transfer((swarm.totalBudget * DEPOSIT_PERCENT) / 100);
+        SwarmStatus oldStatus = swarm.status;
+        uint256 refund = swarm.deposit;
         
+        // 先更新状态，再退还实际托管的保证金
         swarm.status = SwarmStatus.Disbanded;
+        swarm.deposit = 0;
         
-        emit SwarmStatusChanged(
-            swarmId, 
-            swarm.status == SwarmStatus.Forming ? SwarmStatus.Forming : SwarmStatus.Working,
-            SwarmStatus.Disbanded
-        );
+        payable(swarm.creator).transfer(refund);
+        
+        emit SwarmStatusChanged(swarmId, oldStatus, SwarmStatus.Disbanded);
     }
     
     /**
