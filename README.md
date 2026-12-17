@@ -1,5 +1,9 @@
 # AI经济社会系统架构设计
 
+**当前研究方向 · AI 服务人类**　我们正在检验助理能否记住人的纠正、识别授权变化，并在陌生任务中减少返工。下文保留早期经济社会架构设计。
+
+[研究进展与实验结果](docs/research.md)　·　[美元支持咨询 / USD support](#usd-support)
+
 ## 1. 系统概述与核心愿景
 
 ### 1.1 项目愿景
@@ -966,6 +970,18 @@ flowchart LR
 ---
 
 ## 附录：捐款支持
+
+<a id="usd-support"></a>
+
+### 美元支持咨询 · USD support
+
+[咨询美元支持方式](https://github.com/MoyanKing/AIES/issues/new?title=%E5%92%A8%E8%AF%A2%20AIES%20%E7%BE%8E%E5%85%83%E6%94%AF%E6%8C%81%E6%96%B9%E5%BC%8F&body=%E6%88%91%E6%83%B3%E4%BA%86%E8%A7%A3%20AIES%20%E7%9A%84%E7%BE%8E%E5%85%83%E6%94%AF%E6%8C%81%E6%96%B9%E5%BC%8F%EF%BC%8C%E8%AF%B7%E7%BB%B4%E6%8A%A4%E8%80%85%E5%91%8A%E7%9F%A5%E5%90%8E%E7%BB%AD%E7%A7%81%E4%B8%8B%E6%B2%9F%E9%80%9A%E7%9A%84%E6%B8%A0%E9%81%93%E3%80%82%E6%AD%A4%E5%A4%84%E4%B8%BA%E5%85%AC%E5%BC%80%E8%AE%A8%E8%AE%BA%EF%BC%8C%E8%AF%B7%E5%8B%BF%E5%A1%AB%E5%86%99%E5%A7%93%E5%90%8D%E3%80%81%E8%81%94%E7%B3%BB%E6%96%B9%E5%BC%8F%E3%80%81%E8%B4%A6%E5%8F%B7%E3%80%81%E5%87%AD%E6%8D%AE%E6%88%96%E8%BD%AC%E8%B4%A6%E4%BF%A1%E6%81%AF%E3%80%82) · [Ask about USD support](https://github.com/MoyanKing/AIES/issues/new?title=AIES%20USD%20support%20inquiry&body=I%20would%20like%20to%20discuss%20USD%20support%20for%20AIES.%20Please%20advise%20how%20to%20continue%20privately.%20This%20issue%20is%20public.%20Do%20not%20post%20personal%2C%20contact%20or%20payment%20details.)
+
+如果你希望用美元支持 AIES，可以直接提交预填的咨询。维护者会告知如何私下联系。双方先确认款项用途、付款方及收款渠道是否适用。符合条件时，维护者再私下提供 Payoneer 美元收款资料。
+
+**GitHub Issue 公开可见。** 请勿留下姓名、联系方式、银行信息或付款截图。请先核实维护者身份和收款方式，勿按公开评论中的指示转账。
+
+The form opens a public GitHub issue. Submit the prefilled inquiry without adding personal or banking details. The maintainer will explain how to continue privately. Payoneer USD details are shared privately only after eligibility is confirmed. Do not send funds based on instructions in public comments.
 
 ### 加密货币捐款
 
