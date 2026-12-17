@@ -2,7 +2,7 @@
 
 **当前研究方向 · AI 服务人类**　我们正在检验助理能否记住人的纠正、识别授权变化，并在陌生任务中减少返工。下文保留早期经济社会架构设计。
 
-[研究进展与实验结果](docs/research.md)　·　[美元支持咨询 / USD support](#usd-support)
+[研究进展与实验结果](docs/research.md)　·　[English summary](docs/summary-en.md)　·　[美元支持咨询 / USD support](#usd-support)
 
 ## 1. 系统概述与核心愿景
 
