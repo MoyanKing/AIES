@@ -65,6 +65,7 @@ async function main() {
   const taskTx = await taskManager.connect(user1).createTask(
     "数据分析任务",
     "需要分析100万条销售数据",
+    "交付分析报告",
     parseEther("0.5"),
     80,
     0,
