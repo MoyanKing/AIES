@@ -66,6 +66,16 @@ contract TaskManager is Ownable {
     // 费用配置
     FeeConfig public feeConfig;
     
+    // 已收取、尚未提取的平台费（与任务托管资金分开记账）
+    uint256 public accumulatedFees;
+    
+    // 争议处理方式
+    enum DisputeResolution {
+        RefundCreator,  // 全额退还给任务创建者
+        PayAI,          // 按正常完成支付给AI（扣平台费）
+        Split           // 扣平台费后双方各一半
+    }
+    
     // 任务创建事件
     event TaskCreated(
         uint256 indexed taskId,
@@ -94,6 +104,25 @@ contract TaskManager is Ownable {
         address indexed aiAddress,
         uint256 payment
     );
+    
+    // 争议解决事件
+    event DisputeResolved(
+        uint256 indexed taskId,
+        DisputeResolution resolution,
+        uint256 toCreator,
+        uint256 toAI,
+        uint256 fee
+    );
+    
+    // 过期任务退款事件
+    event ExpiredTaskReclaimed(
+        uint256 indexed taskId,
+        address indexed creator,
+        uint256 amount
+    );
+    
+    // 平台费提取事件
+    event FeesWithdrawn(address indexed to, uint256 amount);
     
     constructor() Ownable() {
         // 初始化费用配置
@@ -147,6 +176,11 @@ contract TaskManager is Ownable {
         task.createdAt = block.timestamp;
         
         emit TaskCreated(taskId, msg.sender, title, budget, category);
+        
+        // 多付的部分当场退还，合约只托管预算本身
+        if (msg.value > budget) {
+            payable(msg.sender).transfer(msg.value - budget);
+        }
         
         return taskId;
     }
@@ -205,15 +239,18 @@ contract TaskManager is Ownable {
         require(task.status == TaskStatus.Submitted, "Task not submitted");
         require(task.creator == msg.sender || msg.sender == owner(), "Not authorized");
         
-        // 计算平台费用
+        // 先更新状态，再转账
+        task.status = TaskStatus.Completed;
+        
+        // 计算平台费用，计入可提取的平台费
         uint256 platformFee = (task.budget * feeConfig.platformFeePercent) / 100;
         uint256 payment = task.budget - platformFee;
+        accumulatedFees += platformFee;
         
         // 支付给AI
         payable(task.acceptedAI).transfer(payment);
         
-        task.status = TaskStatus.Completed;
-        
+        emit TaskStatusChanged(taskId, TaskStatus.Submitted, TaskStatus.Completed);
         emit TaskCompleted(taskId, task.acceptedAI, payment);
     }
     
@@ -226,10 +263,10 @@ contract TaskManager is Ownable {
         require(task.status == TaskStatus.Open, "Cannot cancel");
         require(task.creator == msg.sender, "Not authorized");
         
-        // 退款给创建者
-        payable(msg.sender).transfer(task.budget);
-        
+        // 先更新状态，再退款给创建者
         task.status = TaskStatus.Cancelled;
+        
+        payable(msg.sender).transfer(task.budget);
         
         emit TaskStatusChanged(taskId, TaskStatus.Open, TaskStatus.Cancelled);
     }
@@ -251,13 +288,92 @@ contract TaskManager is Ownable {
             "Not authorized"
         );
         
+        TaskStatus oldStatus = task.status;
         task.status = TaskStatus.Disputed;
         
-        emit TaskStatusChanged(
-            taskId, 
-            task.status == TaskStatus.InProgress ? TaskStatus.InProgress : TaskStatus.Submitted,
-            TaskStatus.Disputed
+        emit TaskStatusChanged(taskId, oldStatus, TaskStatus.Disputed);
+    }
+    
+    /**
+     * @dev 解决争议（由平台方仲裁）
+     * RefundCreator：全额退还创建者，不收平台费
+     * PayAI：按正常完成处理，扣平台费后付给AI
+     * Split：扣平台费后，创建者与AI各得一半（余数归创建者）
+     */
+    function resolveDispute(uint256 taskId, DisputeResolution resolution) external onlyOwner {
+        Task storage task = tasks[taskId];
+        
+        require(task.status == TaskStatus.Disputed, "Not disputed");
+        
+        uint256 fee = 0;
+        uint256 toCreator = 0;
+        uint256 toAI = 0;
+        
+        if (resolution == DisputeResolution.RefundCreator) {
+            toCreator = task.budget;
+            task.status = TaskStatus.Cancelled;
+        } else {
+            fee = (task.budget * feeConfig.platformFeePercent) / 100;
+            uint256 distributable = task.budget - fee;
+            if (resolution == DisputeResolution.PayAI) {
+                toAI = distributable;
+            } else {
+                toAI = distributable / 2;
+                toCreator = distributable - toAI;
+            }
+            task.status = TaskStatus.Completed;
+        }
+        
+        accumulatedFees += fee;
+        
+        if (toCreator > 0) {
+            payable(task.creator).transfer(toCreator);
+        }
+        if (toAI > 0) {
+            payable(task.acceptedAI).transfer(toAI);
+        }
+        
+        emit TaskStatusChanged(taskId, TaskStatus.Disputed, task.status);
+        emit DisputeResolved(taskId, resolution, toCreator, toAI, fee);
+    }
+    
+    /**
+     * @dev 取回过期任务的预算
+     * 已接单或执行中、但超过截止时间仍未提交的任务，创建者可全额取回预算。
+     * 已提交的任务不适用：创建者应验收或发起争议。
+     */
+    function reclaimExpiredTask(uint256 taskId) external {
+        Task storage task = tasks[taskId];
+        
+        require(task.creator == msg.sender, "Not authorized");
+        require(
+            task.status == TaskStatus.Accepted ||
+            task.status == TaskStatus.InProgress,
+            "Cannot reclaim"
         );
+        require(block.timestamp > task.deadline, "Not expired");
+        
+        TaskStatus oldStatus = task.status;
+        task.status = TaskStatus.Cancelled;
+        
+        payable(msg.sender).transfer(task.budget);
+        
+        emit TaskStatusChanged(taskId, oldStatus, TaskStatus.Cancelled);
+        emit ExpiredTaskReclaimed(taskId, msg.sender, task.budget);
+    }
+    
+    /**
+     * @dev 提取平台费
+     * 只能提取已记账的平台费，不会动用任何任务的托管预算。
+     */
+    function withdrawFees(address payable to, uint256 amount) external onlyOwner {
+        require(to != address(0), "Invalid address");
+        require(amount <= accumulatedFees, "Exceeds accumulated fees");
+        
+        accumulatedFees -= amount;
+        to.transfer(amount);
+        
+        emit FeesWithdrawn(to, amount);
     }
     
     /**
